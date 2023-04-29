@@ -363,17 +363,17 @@ function Model({ onProductClick, swoopToProduct, boxClicked, setBoxClicked, onPr
   return (
     <group ref={group} {...props} dispose={null}>
       {products.map((product, index) => (
-        <ProductModel
-          key={index}
-          product={product}
-          included={included}
-          index={index}
-          onProductClick={onProductClick}
-          swoopToProduct={swoopToProduct}
-          boxClicked={boxClicked}
-          setBoxClicked={setBoxClicked}
-          productPositions={productPositions}
-        />
+<ProductModel
+  key={index}
+  product={product}
+  included={included}
+  index={index}
+  onProductClick={onProductClick}
+  swoopToProduct={() => swoopToProduct(index, productPositions)} // Update this line
+  boxClicked={boxClicked}
+  setBoxClicked={setBoxClicked}
+  productPositions={productPositions}
+/>
       ))}
     </group>
   );
