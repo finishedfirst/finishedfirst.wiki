@@ -322,7 +322,7 @@ const onClickHandler = () => {
   );
 }
 
-function Model({ onProductClick, swoopToProduct, boxClicked, setBoxClicked, ...props }) {
+function Model({ onProductClick, swoopToProduct, boxClicked, setBoxClicked, onProductPositionsUpdate, ...props }) {
   const group = useRef();
   const [products, setProducts] = useState([]);
   const [included, setIncluded] = useState([]);
@@ -351,8 +351,9 @@ function Model({ onProductClick, swoopToProduct, boxClicked, setBoxClicked, ...p
         return { position };
       });
       setProductPositions(newProductPositions);
+    onProductPositionsUpdate(newProductPositions);
     }
-  }, [products, setProductPositions]);
+  }, [products]);
 
 
   useEffect(() => {
@@ -487,7 +488,6 @@ function ModelViewer(...props) {
   const [productModal, setProductModal] = useState(null);
   const startPosition = new THREE.Vector3(0, 50, 50);
   const [selectedProductIndex, setSelectedProductIndex] = useState(-1);
-  const [productPositions, setProductPositions] = useState([]);
   const treeScaleFactor = 10;
   const fov = 60; // Field of view (in degrees)
   const aspect = window.innerWidth / window.innerHeight; // Aspect ratio
@@ -550,6 +550,7 @@ function ModelViewer(...props) {
   setBoxClicked={setBoxClicked}
   productPositions={productPositions}
   setProductPositions={setProductPositions}
+    onProductPositionsUpdate={setProductPositions}
   {...props}
 />
       </Suspense>
@@ -583,5 +584,6 @@ function ModelViewer(...props) {
 
 
 export default ModelViewer;
+
 
 </code></pre>
