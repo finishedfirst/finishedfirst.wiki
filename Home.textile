@@ -45,7 +45,7 @@ function getUserLocation() {
   });
 }
 
-const Controls = forwardRef(({ productPositions, ...props }, ref) => {
+const Controls = forwardRef(({ productPositions, isDataLoaded, ...props }, ref) => {
   CameraControls.install({ THREE: THREE });
   console.log("Controls component loaded");
   const { camera, gl } = useThree();
@@ -54,11 +54,6 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
   const [isInsideCube, setIsInsideCube] = useState(false);
   const [runCameraConstraintsEffect, setRunCameraConstraintsEffect] =
     useState(false);
-
-  const selectedProductMirrorPosition = new THREE.Vector3(
-    ...(props.selectedProductMirrorPosition ?? [])
-  );
-
   const [{ position }, setCameraSpring] = useSpring(() => ({
     position: props.startPosition,
     config: {
@@ -92,6 +87,9 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
   ]);
 
   useEffect(() => {
+        if (!isDataLoaded) {
+      return;
+    }
     if (productPositions.length === 0) {
       const interval = setInterval(() => {
         setRunCameraConstraintsEffect((prev) => !prev);
@@ -100,10 +98,13 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
     } else {
       setRunCameraConstraintsEffect(true);
     }
-  }, [productPositions]);
+  }, [isDataLoaded, productPositions]);
   console.log("Controls productPositions:", productPositions);
 
   useEffect(() => {
+    if (!isDataLoaded) {
+      return;
+    }
     controlsRef.current = new CameraControls(camera, gl.domElement);
     controlsRef.current.maxPolarAngle = Math.PI / 3;
     controlsRef.current.minPolarAngle = Math.PI / 3;
@@ -140,7 +141,13 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
     }
 
     console.log("Updated camera constraints:");
+    return () => {
+      if (controlsRef.current) {
+        controlsRef.current.dispose();
+      }
+    };
   }, [
+    isDataLoaded,
     camera,
     gl.domElement,
     isInsideCube,
@@ -150,11 +157,15 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
   ]);
 
   useEffect(() => {
+    if (!isDataLoaded) {
+      return;
+    }
     if (isSwooping) {
       console.log("isSwooping changed:", isSwooping);
-      const targetPosition = productPositions[props.selectedProductIndex]
+      const targetPosition = productPositions[props.selectedProductIndex].position
         .clone()
         .add(new THREE.Vector3(0, 1.5, -3));
+
       setCameraSpring({
         position: targetPosition,
         onRest: () => setIsSwooping(false),
@@ -167,6 +178,7 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
     console.log("Selected product index:", props.selectedProductIndex);
     console.log("isSwooping:", isSwooping);
   }, [
+    isDataLoaded,
     isSwooping,
     productPositions,
     props.selectedProductIndex,
@@ -181,7 +193,7 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
   });
 
   useImperativeHandle(ref, () => ({
-    swoopToProduct: (index) => {
+    swoopToProduct: (index, productPositions) => {
       console.log("Index:", index);
       console.log("Product positions length:", productPositions.length);
       console.log(
@@ -216,7 +228,8 @@ const Controls = forwardRef(({ productPositions, ...props }, ref) => {
 
         setIsSwooping(true);
         // Look at the product
-        const lookAtTarget = productPositions[index].position.clone();
+        const lookAtTarget = new THREE.Vector3(...productPositions[index].position);
+
         if (controlsRef.current) {
           controlsRef.current.setLookAt(
             lookAtTarget.x,
@@ -291,6 +304,7 @@ function ProductModel({
   boxClicked,
   setBoxClicked,
   productPositions,
+  setSelectedProductIndex
 }) {
   const { media: mediaItems, price: priceItems } = findIncludedItems(
     product,
@@ -327,18 +341,21 @@ function ProductModel({
         metalness: 1.0,
       });
 
-  const onClickHandler = () => {
-    if (boxClicked) {
-      onProductClick({
-        ...product,
-        label: productLabel,
-        price: productPrice,
-      });
-    } else {
-      setBoxClicked(true);
-      swoopToProduct(index, productPositions); // Update this line
-    }
-  };
+const onClickHandler = () => {
+  if (boxClicked) {
+    onProductClick({
+      ...product,
+      label: productLabel,
+      price: productPrice,
+      index // Add the index to the clicked product information
+    });
+    setSelectedProductIndex(index); // Update selected product index
+  } else {
+    setBoxClicked(true);
+    setSelectedProductIndex(index); // Update selected product index
+    swoopToProduct(index, productPositions);
+  }
+};
   return (
     <Suspense fallback={null}>
       <Strings28Model
@@ -366,6 +383,7 @@ function Model({
   boxClicked,
   setBoxClicked,
   onProductPositionsUpdate,
+  setSelectedProductIndex,
   ...props
 }) {
   const group = useRef();
@@ -393,15 +411,16 @@ function Model({
     if (products.length > 0) {
       const newProductPositions = products.map((_, index) => {
         const angle = (2 * Math.PI * index) / productsPerRevolution;
-        const position = [
+        const position = new THREE.Vector3(
           Math.sin(angle) * productDistanceFromTree,
           0,
-          Math.cos(angle) * productDistanceFromTree,
-        ];
+          Math.cos(angle) * productDistanceFromTree
+        );
         return { position };
       });
       setProductPositions(newProductPositions);
-      onProductPositionsUpdate(newProductPositions);
+      onProductPositionsUpdate(newProductPositions); // Call the provided function with updated positions
+      console.log("Model component productPositions:", newProductPositions);
     }
   }, [products]);
 
@@ -418,9 +437,10 @@ function Model({
           included={included}
           index={index}
           onProductClick={onProductClick}
-          swoopToProduct={() => swoopToProduct(index)}
+          swoopToProduct={() => swoopToProduct(index, productPositions)}
           boxClicked={boxClicked}
           setBoxClicked={setBoxClicked}
+          setSelectedProductIndex={setSelectedProductIndex}
         />
       ))}
     </group>
@@ -535,6 +555,7 @@ function ModelViewer(...props) {
   const startPosition = new THREE.Vector3(0, 50, 50);
   const [selectedProductIndex, setSelectedProductIndex] = useState(-1);
   const [productPositions, setProductPositions] = useState([]);
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
   const treeScaleFactor = 10;
   const fov = 60; // Field of view (in degrees)
   const aspect = window.innerWidth / window.innerHeight; // Aspect ratio
@@ -547,14 +568,19 @@ function ModelViewer(...props) {
   const [azimuth, setAzimuth] = useState(0.25);
   const controlsRef = useRef();
 
+  function onProductPositionsUpdate(newProductPositions) {
+    setProductPositions(newProductPositions);
+    setIsDataLoaded(true); // Set isDataLoaded to true when product positions are updated
+    console.log("ModelViewer component productPositions:", newProductPositions);
+  }
   // Call this function when you want to swoop to a product (e.g., on product click)
   function swoopToProduct(index, productPositions) {
     controlsRef.current.swoopToProduct(index, productPositions);
   }
-
-  function showProductModal(product) {
-    setProductModal(product);
-  }
+function showProductModal(product) {
+  setSelectedProductIndex(product.index); // Update the selected product index
+  setProductModal(product);
+}
   function hideProductModal() {
     setProductModal(null);
   }
@@ -598,12 +624,13 @@ function ModelViewer(...props) {
           boxClicked={boxClicked}
           setBoxClicked={setBoxClicked}
           productPositions={productPositions}
-          setProductPositions={setProductPositions}
-          onProductPositionsUpdate={setProductPositions}
+          onProductPositionsUpdate={onProductPositionsUpdate} // Update this prop with the correct function
+          setSelectedProductIndex={setSelectedProductIndex}
           {...props}
         />
       </Suspense>
       <Controls
+        isDataLoaded={isDataLoaded} // Pass isDataLoaded prop to Controls
         ref={controlsRef}
         startPosition={startPosition}
         productPositions={productPositions}
@@ -631,7 +658,5 @@ function ModelViewer(...props) {
 }
 
 export default ModelViewer;
-
-
 
 </code></pre>
