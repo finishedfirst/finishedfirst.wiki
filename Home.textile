@@ -18,7 +18,7 @@ import { useGLTF, useTexture } from "@react-three/drei";
 import { Modal, Button } from "react-bootstrap";
 import { Model as Strings28Model } from "./Strings28Model";
 import { Model as TreeModel } from "./Tree";
-import { useSpring, a } from "@react-spring/three";
+import { SpringValue, useSpring, a } from "@react-spring/three";
 
 const SunPositionContext = React.createContext();
 const productsPerRevolution = 8; // Adjust this value to set the number of products per revolution around the tree
@@ -52,42 +52,25 @@ const Controls = forwardRef(({ productPositions, isDataLoaded, ...props }, ref) 
   const controlsRef = useRef();
   const [isSwooping, setIsSwooping] = useState(false);
   const [isInsideCube, setIsInsideCube] = useState(false);
-  const [runCameraConstraintsEffect, setRunCameraConstraintsEffect] =
-    useState(false);
-  const [{ position }, setCameraSpring] = useSpring(() => ({
+  const [runCameraConstraintsEffect, setRunCameraConstraintsEffect] = useState(false);
+
+  const [springProps, setCameraSpring] = useSpring(() => ({
     position: props.startPosition,
     config: {
       tension: 250,
       friction: 20,
+      duration: 3000
     },
+    onChange: ({ value: { position } }) => {
+      if (position && !isNaN(position.x) && !isNaN(position.y) && !isNaN(position.z)) {
+        camera.position.set(position.x, position.y, position.z);
+        camera.updateProjectionMatrix();
+      }
+    }
   }));
 
   useEffect(() => {
-    if (runCameraConstraintsEffect) {
-      controlsRef.current = new CameraControls(camera, gl.domElement);
-      // ...the rest of the camera constraints logic...
-
-      console.log("Updated camera constraints:");
-    }
-
-    // Dispose of the CameraControls instance when the component is unmounted
-    return () => {
-      if (controlsRef.current) {
-        controlsRef.current.dispose();
-      }
-    };
-  }, [
-    runCameraConstraintsEffect,
-    camera,
-    gl.domElement,
-    isInsideCube,
-    isSwooping,
-    props.selectedProductIndex,
-    productPositions,
-  ]);
-
-  useEffect(() => {
-        if (!isDataLoaded) {
+    if (!isDataLoaded) {
       return;
     }
     if (productPositions.length === 0) {
@@ -102,13 +85,25 @@ const Controls = forwardRef(({ productPositions, isDataLoaded, ...props }, ref) 
   console.log("Controls productPositions:", productPositions);
 
   useEffect(() => {
-    if (!isDataLoaded) {
+    if (runCameraConstraintsEffect) {
+      controlsRef.current = new CameraControls(camera, gl.domElement);
+      updateCameraConstraints();
+    }
+    return () => {
+      if (controlsRef.current) {
+        controlsRef.current.dispose();
+      }
+    };
+  }, [isDataLoaded, camera, gl.domElement]);
+
+  useEffect(() => {
+    updateCameraConstraints();
+  }, [isInsideCube, isSwooping]);
+
+  const updateCameraConstraints = () => {
+    if (!controlsRef.current) {
       return;
     }
-    controlsRef.current = new CameraControls(camera, gl.domElement);
-    controlsRef.current.maxPolarAngle = Math.PI / 3;
-    controlsRef.current.minPolarAngle = Math.PI / 3;
-
     if (isSwooping) {
       // Remove constraints during swooping animation
       controlsRef.current.minPolarAngle = -Infinity;
@@ -136,143 +131,74 @@ const Controls = forwardRef(({ productPositions, isDataLoaded, ...props }, ref) 
       controlsRef.current.maxPolarAngle = Math.PI / 3;
       controlsRef.current.minAzimuthAngle = -Infinity;
       controlsRef.current.maxAzimuthAngle = Infinity;
-      controlsRef.current.minDistance = 50;
-      controlsRef.current.maxDistance = 50;
-    }
+controlsRef.current.minDistance = 50;
+controlsRef.current.maxDistance = 50;
+}
+};
 
-    console.log("Updated camera constraints:");
-    return () => {
-      if (controlsRef.current) {
-        controlsRef.current.dispose();
-      }
-    };
-  }, [
-    isDataLoaded,
-    camera,
-    gl.domElement,
-    isInsideCube,
-    isSwooping,
-    props.selectedProductIndex,
-    productPositions,
-  ]);
+useFrame((_, delta) => {
+if (controlsRef.current) {
+controlsRef.current.update(delta);
+}
+console.log("isInsideCube:", isInsideCube);
+});
 
-  useEffect(() => {
-    if (!isDataLoaded) {
-      return;
-    }
-    if (isSwooping) {
-      console.log("isSwooping changed:", isSwooping);
-      const targetPosition = productPositions[props.selectedProductIndex].position
-        .clone()
-        .add(new THREE.Vector3(0, 1.5, -3));
-
-      setCameraSpring({
-        position: targetPosition,
-        onRest: () => setIsSwooping(false),
-      });
+useImperativeHandle(ref, () => ({
+swoopToProduct: (index, productPositions) => {
+  if (index >= 0 && index < productPositions.length && controlsRef.current) {
+    let targetPosition;
+    if (productPositions[index].position instanceof THREE.Vector3) {
+      targetPosition = productPositions[index].position.clone().add(new THREE.Vector3(0, 1.5, -3));
     } else {
-      setCameraSpring({
-        position: props.startPosition,
-      });
+      targetPosition = new THREE.Vector3(...productPositions[index].position).add(new THREE.Vector3(0, 1.5, -3));
     }
-    console.log("Selected product index:", props.selectedProductIndex);
-    console.log("isSwooping:", isSwooping);
-  }, [
-    isDataLoaded,
-    isSwooping,
-    productPositions,
-    props.selectedProductIndex,
-    setCameraSpring,
-  ]);
 
-  useFrame((_, delta) => {
+    console.log("Camera position before swoop:", camera.position);
+    console.log("Product position:", productPositions[index].position);
+
+    setIsSwooping(true);
+    console.log("Looking at product...");
+    const lookAtTarget = new THREE.Vector3(...productPositions[index].position);
+    console.log("LookatPosition:", lookAtTarget);
     if (controlsRef.current) {
-      controlsRef.current.update(delta);
+      controlsRef.current.setLookAt(lookAtTarget.x, lookAtTarget.y, lookAtTarget.z);
     }
-    console.log("isInsideCube:", isInsideCube);
-  });
+    console.log("Lowering camera...");
+    targetPosition.y += 1.5;
+    console.log("Moving camera forward...");
+    const direction = targetPosition.clone().sub(camera.position).normalize();
+    targetPosition.add(direction.multiplyScalar(-3));
+    console.log("Camera position AS:", camera.position);
+    console.log("Target position AS:", targetPosition);
 
-  useImperativeHandle(ref, () => ({
-    swoopToProduct: (index, productPositions) => {
-      console.log("Index:", index);
-      console.log("Product positions length:", productPositions.length);
-      console.log(
-        "Condition 1:",
-        index >= 0 && index < productPositions.length
-      );
-      console.log("Condition 2:", controlsRef.current);
-
-      // Check if the index is within the valid range and CameraControls instance exists
-      if (
-        index >= 0 &&
-        index < productPositions.length &&
-        controlsRef.current
-      ) {
-        let targetPosition;
-
-        // Check if the position is a THREE.Vector3 instance, then clone it and add an offset.
-        // Otherwise, create a new THREE.Vector3 instance using the position property values and add the same offset.
-        if (productPositions[index].position instanceof THREE.Vector3) {
-          targetPosition = productPositions[index].position
-            .clone()
-            .add(new THREE.Vector3(0, 1.5, -3));
-        } else {
-          targetPosition = new THREE.Vector3(
-            ...productPositions[index].position
-          ).add(new THREE.Vector3(0, 1.5, -3));
-        }
-
-        console.log("Camera position before swoop:", camera.position);
-        console.log("Target position:", targetPosition);
-        
-
-        setIsSwooping(true);
-        // Look at the product
-        const lookAtTarget = new THREE.Vector3(...productPositions[index].position);
-
-        if (controlsRef.current) {
-          controlsRef.current.setLookAt(
-            lookAtTarget.x,
-            lookAtTarget.y,
-            lookAtTarget.z
-          );
-        }
-        // Lower down until it reaches 1.5 units
-        targetPosition.y += 1.5;
-        // Move forward until it's just behind the seat mesh
-        const direction = targetPosition
-          .clone()
-          .sub(camera.position)
-          .normalize();
-        targetPosition.add(direction.multiplyScalar(-3));
-
-        const cameraDistance = camera.position.distanceTo(targetPosition);
-        if (cameraDistance <= 6) {
-          setIsInsideCube(true);
-        } else {
-          setIsInsideCube(false);
-        }
-
-        setCameraSpring({
-          position: targetPosition,
-          onRest: () => setIsSwooping(false),
-        });
-      }
-    },
-
-    resetCamera: () => {
-      console.log("resetCamera called");
-      setIsSwooping(false);
+    const cameraDistance = camera.position.distanceTo(targetPosition);
+    if (cameraDistance <= 6) {
+      setIsInsideCube(true);
+    } else {
       setIsInsideCube(false);
-      setCameraSpring({ position: props.startPosition });
-      if (controlsRef.current) {
-        controlsRef.current.setLookAt(0, 0, 0);
-      }
-      console.log("Resetting camera");
-    },
-  }));
+      console.log("Swoop completed.");
+    }
 
-  return null;
+    setCameraSpring.start({
+      position: targetPosition,
+      onRest: () => setIsSwooping(false),
+    });
+  }
+},
+
+resetCamera: () => {
+  console.log("resetCamera called");
+  setIsSwooping(false);
+  setIsInsideCube(false);
+  setCameraSpring.start({ position: props.startPosition });
+  if (controlsRef.current) {
+    controlsRef.current.setLookAt(0, 0, 0);
+  }
+  console.log("Resetting camera");
+},
+}));
+
+return null;
 });
 
 function findIncludedItems(product, included) {
@@ -304,7 +230,7 @@ function ProductModel({
   boxClicked,
   setBoxClicked,
   productPositions,
-  setSelectedProductIndex
+  setSelectedProductIndex,
 }) {
   const { media: mediaItems, price: priceItems } = findIncludedItems(
     product,
@@ -341,21 +267,21 @@ function ProductModel({
         metalness: 1.0,
       });
 
-const onClickHandler = () => {
-  if (boxClicked) {
-    onProductClick({
-      ...product,
-      label: productLabel,
-      price: productPrice,
-      index // Add the index to the clicked product information
-    });
-    setSelectedProductIndex(index); // Update selected product index
-  } else {
-    setBoxClicked(true);
-    setSelectedProductIndex(index); // Update selected product index
-    swoopToProduct(index, productPositions);
-  }
-};
+  const onClickHandler = () => {
+    if (boxClicked) {
+      onProductClick({
+        ...product,
+        label: productLabel,
+        price: productPrice,
+        index, // Add the index to the clicked product information
+      });
+      setSelectedProductIndex(index); // Update selected product index
+    } else {
+      setBoxClicked(true);
+      setSelectedProductIndex(index); // Update selected product index
+      swoopToProduct(index, productPositions);
+    }
+  };
   return (
     <Suspense fallback={null}>
       <Strings28Model
@@ -577,10 +503,10 @@ function ModelViewer(...props) {
   function swoopToProduct(index, productPositions) {
     controlsRef.current.swoopToProduct(index, productPositions);
   }
-function showProductModal(product) {
-  setSelectedProductIndex(product.index); // Update the selected product index
-  setProductModal(product);
-}
+  function showProductModal(product) {
+    setSelectedProductIndex(product.index); // Update the selected product index
+    setProductModal(product);
+  }
   function hideProductModal() {
     setProductModal(null);
   }
@@ -658,5 +584,4 @@ function showProductModal(product) {
 }
 
 export default ModelViewer;
-
 </code></pre>
