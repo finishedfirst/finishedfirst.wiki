@@ -45,203 +45,169 @@ function getUserLocation() {
   });
 }
 
-const Controls = forwardRef(
-  ({ productPositions, isDataLoaded, ...props }, ref) => {
-    CameraControls.install({ THREE: THREE });
-    console.log("Controls component loaded");
-    const { camera, gl } = useThree();
-    const controlsRef = useRef();
-    const [isSwooping, setIsSwooping] = useState(false);
-    const [isInsideCube, setIsInsideCube] = useState(false);
-    const [runCameraConstraintsEffect, setRunCameraConstraintsEffect] =
-      useState(false);
+const Controls = forwardRef(({ productPositions, isDataLoaded, ...props }, ref) => {
+  CameraControls.install({ THREE: THREE });
+  console.log("Controls component loaded");
+  const { camera, gl } = useThree();
+  const controlsRef = useRef();
+  const [isSwooping, setIsSwooping] = useState(false);
+  const [isInsideCube, setIsInsideCube] = useState(false);
+  const [runCameraConstraintsEffect, setRunCameraConstraintsEffect] = useState(false);
 
-    const [springProps, setCameraSpring] = useSpring(() => ({
-      position: props.startPosition,
-      config: {
-        tension: 250,
-        friction: 20,
-        duration: 3000,
-      },
-      onChange: ({ value: { position } }) => {
-        if (
-          position &&
-          !isNaN(position.x) &&
-          !isNaN(position.y) &&
-          !isNaN(position.z)
-        ) {
-          camera.position.set(position.x, position.y, position.z);
-          camera.updateProjectionMatrix();
-        }
-      },
-    }));
-    console.log("Camera position after set:", camera.position);
-    useEffect(() => {
-      if (!isDataLoaded) {
-        return;
+  const [springProps, setCameraSpring] = useSpring(() => ({
+    position: props.startPosition,
+    config: {
+      tension: 250,
+      friction: 20,
+      duration: 3000
+    },
+    onChange: ({ value: { position } }) => {
+      if (position && !isNaN(position.x) && !isNaN(position.y) && !isNaN(position.z)) {
+        camera.position.set(position.x, position.y, position.z);
+        camera.updateProjectionMatrix();
       }
-      if (productPositions.length === 0) {
-        const interval = setInterval(() => {
-          setRunCameraConstraintsEffect((prev) => !prev);
-        }, 500);
-        return () => clearInterval(interval);
-      } else {
-        setRunCameraConstraintsEffect(true);
-      }
-    }, [isDataLoaded, productPositions]);
-    console.log("Controls productPositions:", productPositions);
+    }
+  }));
+console.log("Camera position after set:", camera.position);
+  useEffect(() => {
+    if (!isDataLoaded) {
+      return;
+    }
+    if (productPositions.length === 0) {
+      const interval = setInterval(() => {
+        setRunCameraConstraintsEffect((prev) => !prev);
+      }, 500);
+      return () => clearInterval(interval);
+    } else {
+      setRunCameraConstraintsEffect(true);
+    }
+  }, [isDataLoaded, productPositions]);
+  console.log("Controls productPositions:", productPositions);
 
-    useEffect(() => {
-      if (runCameraConstraintsEffect) {
-        controlsRef.current = new CameraControls(camera, gl.domElement);
-        updateCameraConstraints();
-      }
-      return () => {
-        if (controlsRef.current) {
-          controlsRef.current.dispose();
-        }
-      };
-    }, [isDataLoaded, camera, gl.domElement]);
-
-    useEffect(() => {
+  useEffect(() => {
+    if (runCameraConstraintsEffect) {
+      controlsRef.current = new CameraControls(camera, gl.domElement);
       updateCameraConstraints();
-    }, [isInsideCube, isSwooping]);
-
-    const updateCameraConstraints = () => {
-      if (!controlsRef.current) {
-        return;
-      }
-      if (isSwooping) {
-        // Remove constraints during swooping animation
-        controlsRef.current.minPolarAngle = -Infinity;
-        controlsRef.current.maxPolarAngle = Infinity;
-        controlsRef.current.minAzimuthAngle = -Infinity;
-        controlsRef.current.maxAzimuthAngle = Infinity;
-        controlsRef.current.minDistance = 0;
-        controlsRef.current.maxDistance = Infinity;
-      } else if (isInsideCube) {
-        console.log("isInsideCube changed:", isInsideCube);
-        controlsRef.current.minPolarAngle = Math.PI / 3 - Math.PI / 6;
-        controlsRef.current.maxPolarAngle = Math.PI / 3 + Math.PI / 6;
-        controlsRef.current.minAzimuthAngle = -Math.PI / 6;
-        controlsRef.current.maxAzimuthAngle = Math.PI / 6;
-        controlsRef.current.minDistance = 0;
-        controlsRef.current.maxDistance = 100;
-        if (
-          props.selectedProductIndex !== null &&
-          productPositions.length > 0
-        ) {
-          const selectedProductPosition = new THREE.Vector3(
-            ...productPositions[props.selectedProductIndex].position
-          );
-          camera.lookAt(selectedProductPosition);
-        }
-      } else {
-        controlsRef.current.minPolarAngle = Math.PI / 3;
-        controlsRef.current.maxPolarAngle = Math.PI / 3;
-        controlsRef.current.minAzimuthAngle = -Infinity;
-        controlsRef.current.maxAzimuthAngle = Infinity;
-        controlsRef.current.minDistance = 50;
-        controlsRef.current.maxDistance = 50;
+    }
+    return () => {
+      if (controlsRef.current) {
+        controlsRef.current.dispose();
       }
     };
+  }, [isDataLoaded, camera, gl.domElement]);
 
-    useFrame((_, delta) => {
-      if (controlsRef.current) {
-        controlsRef.current.update(delta);
-      }
-      console.log("isInsideCube:", isInsideCube);
-    });
-    console.log("Camera position before IH:", camera.position);
-    useImperativeHandle(ref, () => ({
-      swoopToProduct: (index, productPositions) => {
-        // Check if productPositions contain valid values
-        const areProductPositionsValid = productPositions.every(
-          (pos) =>
-            pos.position &&
-            !isNaN(pos.position.x) &&
-            !isNaN(pos.position.y) &&
-            !isNaN(pos.position.z)
+  useEffect(() => {
+    updateCameraConstraints();
+  }, [isInsideCube, isSwooping]);
+
+  const updateCameraConstraints = () => {
+    if (!controlsRef.current) {
+      return;
+    }
+    if (isSwooping) {
+      // Remove constraints during swooping animation
+      controlsRef.current.minPolarAngle = -Infinity;
+      controlsRef.current.maxPolarAngle = Infinity;
+      controlsRef.current.minAzimuthAngle = -Infinity;
+      controlsRef.current.maxAzimuthAngle = Infinity;
+      controlsRef.current.minDistance = 0;
+      controlsRef.current.maxDistance = Infinity;
+    } else if (isInsideCube) {
+      console.log("isInsideCube changed:", isInsideCube);
+      controlsRef.current.minPolarAngle = Math.PI / 3 - Math.PI / 6;
+      controlsRef.current.maxPolarAngle = Math.PI / 3 + Math.PI / 6;
+      controlsRef.current.minAzimuthAngle = -Math.PI / 6;
+      controlsRef.current.maxAzimuthAngle = Math.PI / 6;
+      controlsRef.current.minDistance = 0;
+      controlsRef.current.maxDistance = 100;
+      if (props.selectedProductIndex !== null && productPositions.length > 0) {
+        const selectedProductPosition = new THREE.Vector3(
+          ...productPositions[props.selectedProductIndex].position
         );
-        if (!areProductPositionsValid) {
-          console.error("Invalid product position(s) detected");
-          return;
-        }
+        camera.lookAt(selectedProductPosition);
+      }
+    } else {
+      controlsRef.current.minPolarAngle = Math.PI / 3;
+      controlsRef.current.maxPolarAngle = Math.PI / 3;
+      controlsRef.current.minAzimuthAngle = -Infinity;
+      controlsRef.current.maxAzimuthAngle = Infinity;
+controlsRef.current.minDistance = 50;
+controlsRef.current.maxDistance = 50;
+}
+};
 
-        if (
-          index >= 0 &&
-          index < productPositions.length &&
-          controlsRef.current
-        ) {
-          let targetPosition;
-          if (productPositions[index].position instanceof THREE.Vector3) {
-            targetPosition = productPositions[index].position
-              .clone()
-              .add(new THREE.Vector3(0, 1.5, -3));
-          } else {
-            targetPosition = new THREE.Vector3(
-              ...productPositions[index].position
-            ).add(new THREE.Vector3(0, 1.5, -3));
-          }
-
-          console.log("Camera position before swoop:", camera.position);
-          console.log("Product position:", productPositions[index].position);
-
-          setIsSwooping(true);
-          console.log("Looking at product...");
-          const lookAtTarget = new THREE.Vector3(
-            ...productPositions[index].position
-          );
-          console.log("LookatPosition:", lookAtTarget);
-          if (controlsRef.current) {
-            controlsRef.current.setLookAt(
-              lookAtTarget.x,
-              lookAtTarget.y,
-              lookAtTarget.z
-            );
-          }
-          console.log("Lowering camera...");
-          targetPosition.y += 1.5;
-          console.log("Moving camera forward...");
-          const direction = targetPosition
-            .clone()
-            .sub(camera.position)
-            .normalize();
-          targetPosition.add(direction.multiplyScalar(-3));
-          console.log("Direction:", direction);
-          console.log("Camera position AS:", camera.position);
-          console.log("Target position AS:", targetPosition);
-
-          const cameraDistance = camera.position.distanceTo(targetPosition);
-          if (cameraDistance <= 6) {
-            setIsInsideCube(true);
-          } else {
-            setIsInsideCube(false);
-            console.log("Swoop completed.");
-          }
-
-          setCameraSpring.start({
-            position: targetPosition,
-            onRest: () => setIsSwooping(false),
-          });
-        }
-      },
-
-      resetCamera: () => {
-        console.log("resetCamera called");
-        setIsSwooping(false);
-        setIsInsideCube(false);
-        setCameraSpring.start({ position: props.startPosition });
-        if (controlsRef.current) {
-          controlsRef.current.setLookAt(0, 0, 0);
-        }
-        console.log("Resetting camera");
-      },
-    }));
-
-    return null;
+useFrame((_, delta) => {
+if (controlsRef.current) {
+controlsRef.current.update(delta);
+}
+console.log("isInsideCube:", isInsideCube);
+});
+console.log("Camera position before IH:", camera.position);
+useImperativeHandle(ref, () => ({
+swoopToProduct: (index, productPositions) => {
+  // Check if productPositions contain valid values
+  const areProductPositionsValid = productPositions.every(pos => pos.position && !isNaN(pos.position.x) && !isNaN(pos.position.y) && !isNaN(pos.position.z));
+  if (!areProductPositionsValid) {
+    console.error("Invalid product position(s) detected");
+    return;
   }
-);
+  
+  if (index >= 0 && index < productPositions.length && controlsRef.current) {
+    let targetPosition;
+    if (productPositions[index].position instanceof THREE.Vector3) {
+      targetPosition = productPositions[index].position.clone().add(new THREE.Vector3(0, 1.5, -3));
+    } else {
+      targetPosition = new THREE.Vector3(...productPositions[index].position).add(new THREE.Vector3(0, 1.5, -3));
+    }
+
+    console.log("Camera position before swoop:", camera.position);
+    console.log("Product position:", productPositions[index].position);
+
+    setIsSwooping(true);
+    console.log("Looking at product...");
+    const lookAtTarget = new THREE.Vector3(...productPositions[index].position);
+    console.log("LookatPosition:", lookAtTarget);
+    if (controlsRef.current) {
+      controlsRef.current.setLookAt(lookAtTarget.x, lookAtTarget.y, lookAtTarget.z);
+    }
+    console.log("Lowering camera...");
+    targetPosition.y += 1.5;
+    console.log("Moving camera forward...");
+    const direction = targetPosition.clone().sub(camera.position).normalize();
+    targetPosition.add(direction.multiplyScalar(-3));
+    console.log("Direction:", direction);
+    console.log("Camera position AS:", camera.position);
+    console.log("Target position AS:", targetPosition);
+
+    const cameraDistance = camera.position.distanceTo(targetPosition);
+    if (cameraDistance <= 6) {
+      setIsInsideCube(true);
+    } else {
+      setIsInsideCube(false);
+      console.log("Swoop completed.");
+    }
+
+    setCameraSpring.start({
+      position: targetPosition,
+      onRest: () => setIsSwooping(false),
+    });
+  }
+},
+
+resetCamera: () => {
+  console.log("resetCamera called");
+  setIsSwooping(false);
+  setIsInsideCube(false);
+  setCameraSpring.start({ position: props.startPosition });
+  if (controlsRef.current) {
+    controlsRef.current.setLookAt(0, 0, 0);
+  }
+  console.log("Resetting camera");
+},
+}));
+
+return null;
+});
 
 function findIncludedItems(product, included) {
   const mediaItems = product.relationships.media.data.map((media) =>
