@@ -112,6 +112,7 @@ console.log("Camera position after set:", camera.position);
       controlsRef.current.maxAzimuthAngle = Infinity;
       controlsRef.current.minDistance = 0;
       controlsRef.current.maxDistance = Infinity;
+      console.log('Camera constraints removed for swooping');
     } else if (isInsideCube) {
       console.log("isInsideCube changed:", isInsideCube);
       controlsRef.current.minPolarAngle = Math.PI / 3 - Math.PI / 6;
@@ -124,7 +125,6 @@ console.log("Camera position after set:", camera.position);
         const selectedProductPosition = new THREE.Vector3(
           ...productPositions[props.selectedProductIndex].position
         );
-        camera.lookAt(selectedProductPosition);
       }
     } else {
       controlsRef.current.minPolarAngle = Math.PI / 3;
@@ -134,6 +134,14 @@ console.log("Camera position after set:", camera.position);
 controlsRef.current.minDistance = 50;
 controlsRef.current.maxDistance = 50;
 }
+    console.log("New camera constraints set:");
+    console.log("minPolarAngle: ", controlsRef.current.minPolarAngle);
+    console.log("maxPolarAngle: ", controlsRef.current.maxPolarAngle);
+    console.log("minAzimuthAngle: ", controlsRef.current.minAzimuthAngle);
+    console.log("maxAzimuthAngle: ", controlsRef.current.maxAzimuthAngle);
+    console.log("minDistance: ", controlsRef.current.minDistance);
+    console.log("maxDistance: ", controlsRef.current.maxDistance);
+    console.log("Camera look-at: ", camera.position);
 };
 
 useFrame((_, delta) => {
@@ -144,53 +152,68 @@ console.log("isInsideCube:", isInsideCube);
 });
 console.log("Camera position before IH:", camera.position);
 useImperativeHandle(ref, () => ({
-swoopToProduct: (index, productPositions) => {
-  // Check if productPositions contain valid values
-  const areProductPositionsValid = productPositions.every(pos => pos.position && !isNaN(pos.position.x) && !isNaN(pos.position.y) && !isNaN(pos.position.z));
-  if (!areProductPositionsValid) {
-    console.error("Invalid product position(s) detected");
-    return;
-  }
-  
+swoopToProduct: async (index, productPositions) => {
   if (index >= 0 && index < productPositions.length && controlsRef.current) {
-    let targetPosition;
-    if (productPositions[index].position instanceof THREE.Vector3) {
-      targetPosition = productPositions[index].position.clone().add(new THREE.Vector3(0, 1.5, -3));
-    } else {
-      targetPosition = new THREE.Vector3(...productPositions[index].position).add(new THREE.Vector3(0, 1.5, -3));
-    }
+            setIsSwooping(true); // Indicates that swooping starts
+      console.log('Swooping started');
+    const targetPosition = new THREE.Vector3(...productPositions[index].position).add(new THREE.Vector3(0, 1.5, -3));
 
-    console.log("Camera position before swoop:", camera.position);
-    console.log("Product position:", productPositions[index].position);
-
-    setIsSwooping(true);
-    console.log("Looking at product...");
+    // 1. Look at selected product.
+    console.log('Step 1: Look at selected product - start');
     const lookAtTarget = new THREE.Vector3(...productPositions[index].position);
-    console.log("LookatPosition:", lookAtTarget);
-    if (controlsRef.current) {
-      controlsRef.current.setLookAt(lookAtTarget.x, lookAtTarget.y, lookAtTarget.z);
-    }
-    console.log("Lowering camera...");
-    targetPosition.y += 1.5;
-    console.log("Moving camera forward...");
-    const direction = targetPosition.clone().sub(camera.position).normalize();
-    targetPosition.add(direction.multiplyScalar(-3));
-    console.log("Direction:", direction);
-    console.log("Camera position AS:", camera.position);
-    console.log("Target position AS:", targetPosition);
+    controlsRef.current.setLookAt(lookAtTarget.x, lookAtTarget.y, lookAtTarget.z);
+    await new Promise(r => setTimeout(r, 500));
 
-    const cameraDistance = camera.position.distanceTo(targetPosition);
-    if (cameraDistance <= 6) {
-      setIsInsideCube(true);
-    } else {
-      setIsInsideCube(false);
-      console.log("Swoop completed.");
-    }
+    // Check camera is looking at target.
+    const direction = new THREE.Vector3().subVectors(lookAtTarget, camera.position).normalize();
+const cameraDirection = camera.getWorldDirection(new THREE.Vector3());
+if (direction.distanceTo(cameraDirection) > 0.01) { // 0.1 is a small threshold
+  throw new Error("Camera is not looking at the target");
+}
+    console.log('Step 1: Look at selected product - end');
 
-    setCameraSpring.start({
-      position: targetPosition,
-      onRest: () => setIsSwooping(false),
-    });
+    // 2. Lower the camera.
+    console.log('Step 2: Lower the camera - start');
+    const loweredPosition = new THREE.Vector3(camera.position.x, 1.5, camera.position.z);
+    setCameraSpring.start({ position: loweredPosition });
+    await new Promise(r => setTimeout(r, 500));
+
+    // Check camera y position.
+    if (camera.position.y !== 1.5) {
+      throw new Error("Camera is not at the correct vertical position");
+    }
+    console.log('Step 2: Lower the camera - end');
+
+    // 3. Line up with the product by changing the x and z.
+    console.log('Step 3: Line up with the product - start');
+    const lateralPosition = new THREE.Vector3(targetPosition.x, camera.position.y, targetPosition.z);
+    setCameraSpring.start({ position: lateralPosition });
+    await new Promise(r => setTimeout(r, 500));
+
+    // Check camera lateral position.
+    if (!camera.position.equals(lateralPosition)) {
+      throw new Error("Camera is not at the correct lateral position");
+    }
+    console.log('Step 3: Line up with the product - end');
+
+    // 4. Move to the final position.
+    console.log('Step 4: Move to the final position - start');
+    const finalPosition = targetPosition.clone().add(new THREE.Vector3(0, 0, -1));
+    setCameraSpring.start({ position: finalPosition });
+    await new Promise(r => setTimeout(r, 500));
+
+    // Check camera final position.
+    if (!camera.position.equals(finalPosition)) {
+      throw new Error("Camera is not at the final position");
+    }
+    console.log('Step 4: Move to the final position - end');
+
+    // 5. Finish swooping.
+    setIsSwooping(false);
+    console.log('Swooping finished');
+           console.log("Target position: ", targetPosition);
+        console.log("Camera position after each step: ", camera.position);
+        
   }
 },
 
@@ -198,11 +221,12 @@ resetCamera: () => {
   console.log("resetCamera called");
   setIsSwooping(false);
   setIsInsideCube(false);
-  setCameraSpring.start({ position: props.startPosition });
   if (controlsRef.current) {
     controlsRef.current.setLookAt(0, 0, 0);
-  }
+      }
+        setCameraSpring.start({ position: props.startPosition });
   console.log("Resetting camera");
+      console.log("Camera position after reset: ", camera.position);
 },
 }));
 
@@ -592,5 +616,6 @@ function ModelViewer(...props) {
 }
 
 export default ModelViewer;
+
 
 </code></pre>
